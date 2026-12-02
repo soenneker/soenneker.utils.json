@@ -43,8 +43,8 @@
     </ItemGroup>
 
     <ItemGroup>
-        <PackageReference Include="Soenneker.Json.OptionsCollection" Version="11.0.1327" />
-        <PackageReference Include="Soenneker.Utils.File" Version="11.0.2363" />
-        <PackageReference Include="Soenneker.Utils.Runtime" Version="11.0.1189" />
+        <PackageReference Include="Soenneker.Json.OptionsCollection" Version="11.0.1328" />
+        <PackageReference Include="Soenneker.Utils.File" Version="11.0.2364" />
+        <PackageReference Include="Soenneker.Utils.Runtime" Version="11.0.1191" />
     </ItemGroup>
 </Project>
