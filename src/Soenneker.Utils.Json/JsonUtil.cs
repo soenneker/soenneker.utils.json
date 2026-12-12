@@ -522,13 +522,7 @@ public sealed class JsonUtil : IJsonUtil
             try
             {
                 int written = _strictUtf8.GetBytes(str, utf8);
-                var reader = new Utf8JsonReader(utf8[..written]);
-                bool hasValue = false;
-                while (reader.Read())
-                    hasValue = true;
-                if (!hasValue)
-                    logger?.LogWarning("JSON is invalid");
-                return hasValue;
+                return ValidateJson(utf8[..written], logger);
             }
             finally
             {
@@ -541,6 +535,36 @@ public sealed class JsonUtil : IJsonUtil
             logger?.LogWarning("JSON is invalid");
             return false;
         }
+    }
+
+    /// <summary>Checks that the UTF-8 input contains exactly one valid JSON value.</summary>
+    public static bool IsJsonValid(ReadOnlySpan<byte> utf8, ILogger? logger = null)
+    {
+        if (System.Text.Unicode.Utf8.IsValid(utf8))
+            return ValidateJson(utf8, logger);
+
+        logger?.LogWarning("JSON is invalid");
+        return false;
+    }
+
+    private static bool ValidateJson(ReadOnlySpan<byte> utf8, ILogger? logger)
+    {
+        try
+        {
+            var reader = new Utf8JsonReader(utf8);
+            if (reader.Read())
+            {
+                while (reader.Read()) { }
+                return true;
+            }
+        }
+        catch (JsonException)
+        {
+            // Use the same failure path for malformed and empty inputs.
+        }
+
+        logger?.LogWarning("JSON is invalid");
+        return false;
     }
 
     /// <summary>

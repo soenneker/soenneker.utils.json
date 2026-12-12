@@ -12,6 +12,15 @@ namespace Soenneker.Utils.Json.Tests;
 public class JsonUtilTests
 {
     [Test]
+    public void Utf8ValidationRequiresOneCompleteValueAndValidEncoding()
+    {
+        JsonUtil.IsJsonValid("{\"x\":\"é\"}"u8).Should().BeTrue();
+        JsonUtil.IsJsonValid("true false"u8).Should().BeFalse();
+        JsonUtil.IsJsonValid(" "u8).Should().BeFalse();
+        JsonUtil.IsJsonValid(new byte[] { 34, 255, 34 }).Should().BeFalse();
+    }
+
+    [Test]
     public async Task SerializeToFile_ShouldReplaceMappedDestination(CancellationToken cancellationToken)
     {
         string directory = Path.Combine(Path.GetTempPath(), $"mapped-json-test-{Guid.NewGuid()}");
