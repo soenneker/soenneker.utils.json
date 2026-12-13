@@ -516,7 +516,8 @@ public sealed class JsonUtil : IJsonUtil
 
         try
         {
-            int byteCount = _strictUtf8.GetByteCount(str);
+            // UTF-8 needs at most three bytes per UTF-16 code unit.
+            int byteCount = str.Length <= 341 ? str.Length * 3 : _strictUtf8.GetByteCount(str);
             byte[]? rented = null;
             Span<byte> utf8 = byteCount <= 1024 ? stackalloc byte[byteCount] : (rented = ArrayPool<byte>.Shared.Rent(byteCount));
             try
