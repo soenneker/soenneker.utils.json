@@ -18,7 +18,6 @@ using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using System.Threading;
 using System.Threading.Tasks;
-using Soenneker.Utils.Runtime;
 using JsonException = System.Text.Json.JsonException;
 using JsonSerializer = System.Text.Json.JsonSerializer;
 
@@ -442,9 +441,10 @@ public sealed class JsonUtil : IJsonUtil
                 }
             }
         }
-        finally
+        catch
         {
             System.IO.File.Delete(temporaryPath);
+            throw;
         }
     }
 
@@ -577,13 +577,13 @@ public sealed class JsonUtil : IJsonUtil
     public static string Format(string json, bool forceWindowsLineEndings)
     {
         using JsonDocument doc = JsonDocument.Parse(json);
-        string result = JsonSerializer.Serialize(doc.RootElement, JsonFormattingContext.Default.JsonElement);
-
-        if (!forceWindowsLineEndings || RuntimeUtil.IsWindows())
-            return result;
-
-        return result.ReplaceLineEndings("\r\n");
+        return JsonSerializer.Serialize(doc.RootElement, GetFormattingMetadata(forceWindowsLineEndings));
     }
+
+    private static JsonTypeInfo<JsonElement> GetFormattingMetadata(bool forceWindowsLineEndings) =>
+        forceWindowsLineEndings && System.Environment.NewLine != "\r\n"
+            ? JsonFormattingContext.Windows.JsonElement
+            : JsonFormattingContext.Default.JsonElement;
 
     public async ValueTask WritePretty(string sourcePath, string destinationPath, bool forceWindowsLineEndings, bool log = true,
         CancellationToken cancellationToken = default)
@@ -595,22 +595,10 @@ public sealed class JsonUtil : IJsonUtil
         // Release our own source handle before replacing when source and destination are the same file.
         await readStream.DisposeAsync().NoSync();
 
-        if (forceWindowsLineEndings && !RuntimeUtil.IsWindows())
-        {
-            string formatted = JsonSerializer.Serialize(doc.RootElement, JsonFormattingContext.Default.JsonElement);
-
-            formatted = formatted.ReplaceLineEndings("\r\n");
-
-            await _fileUtil.WriteAtomically(destinationPath, formatted, log, cancellationToken)
-                           .NoSync();
-            return;
-        }
-
-        await _fileUtil.WriteAtomically(destinationPath, async (writeStream, token) =>
-        {
-            await using var writer = new Utf8JsonWriter(writeStream, new JsonWriterOptions { Indented = true });
-            doc.RootElement.WriteTo(writer);
-            await writer.FlushAsync(token).NoSync();
-        }, log, cancellationToken).NoSync();
+        JsonTypeInfo<JsonElement> metadata = GetFormattingMetadata(forceWindowsLineEndings);
+        await _fileUtil.WriteAtomically(destinationPath,
+                           (writeStream, token) => new ValueTask(JsonSerializer.SerializeAsync(writeStream, doc.RootElement, metadata, token)),
+                           log, cancellationToken)
+                       .NoSync();
     }
 }
