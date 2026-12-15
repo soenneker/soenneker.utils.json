@@ -34,10 +34,6 @@ public sealed class JsonUtil : IJsonUtil
         _fileUtil = fileUtil;
     }
 
-    [Pure]
-    private static JsonSerializerOptions GetOptionsOrWeb(JsonOptionType? optionType) =>
-        optionType is null ? JsonOptionsCollection.WebOptions : JsonOptionsCollection.GetOptionsFromType(optionType);
-
     /// <summary>
     /// Uses WebOptions as default
     /// </summary>
@@ -261,7 +257,7 @@ public sealed class JsonUtil : IJsonUtil
         if (obj is null)
             return null;
 
-        JsonSerializerOptions options = GetOptionsOrWeb(optionType);
+        JsonSerializerOptions options = JsonOptionsCollection.GetOptionsFromType(optionType);
         return JsonSerializer.Serialize(obj, options);
     }
 
@@ -290,7 +286,7 @@ public sealed class JsonUtil : IJsonUtil
         if (obj is null)
             return null;
 
-        JsonSerializerOptions options = GetOptionsOrWeb(optionType);
+        JsonSerializerOptions options = JsonOptionsCollection.GetOptionsFromType(optionType);
         return JsonSerializer.SerializeToElement(obj, options);
     }
 
@@ -316,7 +312,7 @@ public sealed class JsonUtil : IJsonUtil
     public static Task SerializeToStream(Stream stream, object? obj, JsonOptionType? optionType = null,
         CancellationToken cancellationToken = default)
     {
-        JsonSerializerOptions options = GetOptionsOrWeb(optionType);
+        JsonSerializerOptions options = JsonOptionsCollection.GetOptionsFromType(optionType);
         return JsonSerializer.SerializeAsync(stream, obj, options, cancellationToken);
     }
 
@@ -341,7 +337,7 @@ public sealed class JsonUtil : IJsonUtil
     public static Task SerializeToJsonLines<T>(Stream stream, IAsyncEnumerable<T> values, JsonOptionType? optionType = null,
         CancellationToken cancellationToken = default)
     {
-        return JsonSerializer.SerializeAsyncEnumerable(stream, values, topLevelValues: true, options: GetOptionsOrWeb(optionType),
+        return JsonSerializer.SerializeAsyncEnumerable(stream, values, topLevelValues: true, options: JsonOptionsCollection.GetOptionsFromType(optionType),
             cancellationToken: cancellationToken);
     }
 
@@ -366,7 +362,7 @@ public sealed class JsonUtil : IJsonUtil
     [RequiresDynamicCode("Reflection-based serialization may require runtime code generation. Use the JsonTypeInfo overload instead.")]
     public static byte[] SerializeToUtf8Bytes(object obj, JsonOptionType? optionType = null)
     {
-        JsonSerializerOptions options = GetOptionsOrWeb(optionType);
+        JsonSerializerOptions options = JsonOptionsCollection.GetOptionsFromType(optionType);
         return JsonSerializer.SerializeToUtf8Bytes(obj, options);
     }
 
