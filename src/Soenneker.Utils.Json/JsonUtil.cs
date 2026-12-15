@@ -35,8 +35,6 @@ public sealed class JsonUtil : IJsonUtil
     }
 
     [Pure]
-    [System.Diagnostics.CodeAnalysis.RequiresDynamicCode("Reflection-based JSON options require runtime code generation and preserved type metadata.")]
-    [System.Diagnostics.CodeAnalysis.RequiresUnreferencedCode("Reflection-based JSON options require runtime code generation and preserved type metadata.")]
     private static JsonSerializerOptions GetOptionsOrWeb(JsonOptionType? optionType) =>
         optionType is null ? JsonOptionsCollection.WebOptions : JsonOptionsCollection.GetOptionsFromType(optionType);
 
