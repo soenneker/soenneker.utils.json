@@ -504,12 +504,31 @@ public sealed class JsonUtil : IJsonUtil
     /// <returns>True only when the complete input is valid JSON.</returns>
     public static bool IsJsonValid(string str, ILogger? logger = null)
     {
-        if (str.IsNullOrEmpty())
+        ReadOnlySpan<char> input = str.AsSpan();
+        if (input.IsEmpty || input[0] == '<')
         {
             logger?.LogWarning("JSON is invalid");
             return false;
         }
 
+        if (input[0] <= ' ' || input[^1] <= ' ')
+            input = input.Trim(" \t\r\n".AsSpan());
+
+        if (!input.IsEmpty)
+        {
+            if (HasJsonBoundaries(input[0], input[^1]))
+                return ValidateText(input, logger);
+
+            if (input is "true" or "false" or "null")
+                return true;
+        }
+
+        logger?.LogWarning("JSON is invalid");
+        return false;
+    }
+
+    private static bool ValidateText(ReadOnlySpan<char> str, ILogger? logger)
+    {
         try
         {
             // UTF-8 needs at most three bytes per UTF-16 code unit.
@@ -537,12 +556,38 @@ public sealed class JsonUtil : IJsonUtil
     /// <summary>Checks that the UTF-8 input contains exactly one valid JSON value.</summary>
     public static bool IsJsonValid(ReadOnlySpan<byte> utf8, ILogger? logger = null)
     {
-        if (System.Text.Unicode.Utf8.IsValid(utf8))
-            return ValidateJson(utf8, logger);
+        if (utf8.IsEmpty || utf8[0] == '<')
+        {
+            logger?.LogWarning("JSON is invalid");
+            return false;
+        }
+
+        if (utf8[0] <= ' ' || utf8[^1] <= ' ')
+            utf8 = utf8.Trim(" \t\r\n"u8);
+
+        if (!utf8.IsEmpty)
+        {
+            if (HasJsonBoundaries(utf8[0], utf8[^1]) && System.Text.Unicode.Utf8.IsValid(utf8))
+                return ValidateJson(utf8, logger);
+
+            if (utf8.SequenceEqual("true"u8) || utf8.SequenceEqual("false"u8) || utf8.SequenceEqual("null"u8))
+                return true;
+        }
 
         logger?.LogWarning("JSON is invalid");
         return false;
     }
+
+    // Reject impossible boundaries before transcoding or throwing a reader exception.
+    // The three complete JSON literals are checked separately by the caller.
+    private static bool HasJsonBoundaries(int first, int last) => first switch
+    {
+        '{' => last == '}',
+        '[' => last == ']',
+        '"' => last == '"',
+        '-' or >= '0' and <= '9' => last is >= '0' and <= '9',
+        _ => false
+    };
 
     private static bool ValidateJson(ReadOnlySpan<byte> utf8, ILogger? logger)
     {

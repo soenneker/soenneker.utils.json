@@ -12,6 +12,24 @@ namespace Soenneker.Utils.Json.Tests;
 public class JsonUtilTests
 {
     [Test]
+    public void Validation_preserves_json_whitespace_literals_and_root_rules()
+    {
+        foreach (string json in new[] { " \ttrue\r\n", "false", "\nnull ", " -1.25e+4 ", "\"\"", "[{}]", "{\"n\":42}" })
+        {
+            JsonUtil.IsJsonValid(json).Should().BeTrue();
+            JsonUtil.IsJsonValid(System.Text.Encoding.UTF8.GetBytes(json)).Should().BeTrue();
+        }
+
+        foreach (string json in new[] { "\u00a0true", "null\v", "\f{}", "truE", "false true", "1 2", "{}{}", "  <html>", " [1", "1e-", "\"a\"b\"" })
+        {
+            JsonUtil.IsJsonValid(json).Should().BeFalse();
+            JsonUtil.IsJsonValid(System.Text.Encoding.UTF8.GetBytes(json)).Should().BeFalse();
+        }
+
+        JsonUtil.IsJsonValid("\"\uD800\"").Should().BeFalse();
+    }
+
+    [Test]
     public void Utf8ValidationRequiresOneCompleteValueAndValidEncoding()
     {
         JsonUtil.IsJsonValid("{\"x\":\"é\"}"u8).Should().BeTrue();
