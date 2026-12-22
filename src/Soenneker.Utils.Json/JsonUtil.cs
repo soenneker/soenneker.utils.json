@@ -516,10 +516,25 @@ public sealed class JsonUtil : IJsonUtil
 
         if (!input.IsEmpty)
         {
-            if (HasJsonBoundaries(input[0], input[^1]))
+            int first = input[0];
+            int last = input[^1];
+            if ((first == '{' && last == '}') || (first == '[' && last == ']'))
+            {
                 return ValidateText(input, logger);
+            }
+            else if (first == '"' && last == '"')
+            {
+                if (input.Length >= 2 && IsSimpleString(input[1..^1], _controls) && IsValidText(input))
+                    return true;
 
-            if (input is "true" or "false" or "null")
+                return ValidateText(input, logger);
+            }
+            else if (first is '-' or >= '0' and <= '9')
+            {
+                if (last is >= '0' and <= '9' && IsNumber(input, _digits))
+                    return true;
+            }
+            else if (input is "true" or "false" or "null")
                 return true;
         }
 
@@ -567,10 +582,29 @@ public sealed class JsonUtil : IJsonUtil
 
         if (!utf8.IsEmpty)
         {
-            if (HasJsonBoundaries(utf8[0], utf8[^1]) && System.Text.Unicode.Utf8.IsValid(utf8))
-                return ValidateJson(utf8, logger);
+            int first = utf8[0];
+            int last = utf8[^1];
+            if ((first == '{' && last == '}') || (first == '[' && last == ']'))
+            {
+                if (System.Text.Unicode.Utf8.IsValid(utf8))
+                    return ValidateJson(utf8, logger);
+            }
+            else if (first == '"' && last == '"')
+            {
+                if (System.Text.Unicode.Utf8.IsValid(utf8))
+                {
+                    if (utf8.Length >= 2 && IsSimpleString(utf8[1..^1], _controlBytes))
+                        return true;
 
-            if (utf8.SequenceEqual("true"u8) || utf8.SequenceEqual("false"u8) || utf8.SequenceEqual("null"u8))
+                    return ValidateJson(utf8, logger);
+                }
+            }
+            else if (first is '-' or >= '0' and <= '9')
+            {
+                if (last is >= '0' and <= '9' && IsNumber(utf8, _digitBytes))
+                    return true;
+            }
+            else if (utf8.SequenceEqual("true"u8) || utf8.SequenceEqual("false"u8) || utf8.SequenceEqual("null"u8))
                 return true;
         }
 
@@ -578,16 +612,87 @@ public sealed class JsonUtil : IJsonUtil
         return false;
     }
 
-    // Reject impossible boundaries before transcoding or throwing a reader exception.
-    // The three complete JSON literals are checked separately by the caller.
-    private static bool HasJsonBoundaries(int first, int last) => first switch
+    private static bool IsValidText(ReadOnlySpan<char> text)
     {
-        '{' => last == '}',
-        '[' => last == ']',
-        '"' => last == '"',
-        '-' or >= '0' and <= '9' => last is >= '0' and <= '9',
-        _ => false
-    };
+        if (Ascii.IsValid(text))
+            return true;
+
+        for (int i = 0; i < text.Length; i++)
+        {
+            if (!char.IsSurrogate(text[i]))
+                continue;
+
+            if (i + 1 == text.Length || !char.IsSurrogatePair(text[i], text[i + 1]))
+                return false;
+
+            i++;
+        }
+
+        return true;
+    }
+
+    // Let the reader handle Unicode escapes and any unusual or malformed sequences.
+    private static bool IsSimpleString<T>(ReadOnlySpan<T> text, SearchValues<T> specials) where T : System.Numerics.IBinaryInteger<T>
+    {
+        int index;
+        while ((index = text.IndexOfAny(specials)) >= 0)
+        {
+            if (int.CreateTruncating(text[index]) != '\\' || index + 1 == text.Length ||
+                int.CreateTruncating(text[index + 1]) is not ('"' or '\\' or '/' or 'b' or 'f' or 'n' or 'r' or 't'))
+                return false;
+
+            text = text[(index + 2)..];
+        }
+
+        return true;
+    }
+
+    private const string _jsonSpecial = "\0\u0001\u0002\u0003\u0004\u0005\u0006\a\b\t\n\v\f\r\u000e\u000f" +
+                                        "\u0010\u0011\u0012\u0013\u0014\u0015\u0016\u0017\u0018\u0019\u001a\u001b\u001c\u001d\u001e\u001f\"\\";
+    private static readonly SearchValues<char> _controls = SearchValues.Create(_jsonSpecial);
+    private static readonly SearchValues<byte> _controlBytes = SearchValues.Create(Encoding.ASCII.GetBytes(_jsonSpecial));
+
+    private static readonly SearchValues<char> _digits = SearchValues.Create("0123456789");
+    private static readonly SearchValues<byte> _digitBytes = SearchValues.Create("0123456789"u8);
+
+    // Root numbers have an ASCII grammar and need no transcoding or numeric conversion.
+    private static bool IsNumber<T>(ReadOnlySpan<T> value, SearchValues<T> digits) where T : System.Numerics.IBinaryInteger<T>
+    {
+        int i = int.CreateTruncating(value[0]) == '-' ? 1 : 0;
+        if (int.CreateTruncating(value[i]) == '0')
+            i++;
+        else if (!ConsumeDigits(value, digits, ref i))
+            return false;
+
+        if (i < value.Length && int.CreateTruncating(value[i]) == '.')
+        {
+            i++;
+            if (!ConsumeDigits(value, digits, ref i))
+                return false;
+        }
+
+        if (i < value.Length && int.CreateTruncating(value[i]) is 'e' or 'E')
+        {
+            i++;
+            if (i < value.Length && int.CreateTruncating(value[i]) is '+' or '-')
+                i++;
+
+            if (!ConsumeDigits(value, digits, ref i))
+                return false;
+        }
+
+        return i == value.Length;
+    }
+
+    private static bool ConsumeDigits<T>(ReadOnlySpan<T> value, SearchValues<T> digits, ref int index) where T : System.Numerics.IBinaryInteger<T>
+    {
+        int length = value[index..].IndexOfAnyExcept(digits);
+        if (length == 0 || index == value.Length)
+            return false;
+
+        index = length < 0 ? value.Length : index + length;
+        return true;
+    }
 
     private static bool ValidateJson(ReadOnlySpan<byte> utf8, ILogger? logger)
     {

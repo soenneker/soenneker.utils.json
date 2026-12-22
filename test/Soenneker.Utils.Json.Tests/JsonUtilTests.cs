@@ -12,6 +12,31 @@ namespace Soenneker.Utils.Json.Tests;
 public class JsonUtilTests
 {
     [Test]
+    public void Scalar_validation_checks_leading_zeroes_escapes_and_encoding()
+    {
+        foreach (string value in new[] { "0", "-0", " -123 ", "0.25", "1e+2", "\"\"", "\"a\\\"b\"", "\"é🙂\"", new string('9', 4096) })
+        {
+            JsonUtil.IsJsonValid(value).Should().BeTrue();
+            JsonUtil.IsJsonValid(System.Text.Encoding.UTF8.GetBytes(value)).Should().BeTrue();
+        }
+
+        foreach (string value in new[] { "-", "-01", "00", "--2", "1a2", "\"", "\"x\"y\"", "\"a\nb\"", "\"\\x\"" })
+        {
+            JsonUtil.IsJsonValid(value).Should().BeFalse();
+            JsonUtil.IsJsonValid(System.Text.Encoding.UTF8.GetBytes(value)).Should().BeFalse();
+        }
+
+        foreach (string escape in new[] { "\\\"", "\\\\", "\\/", "\\b", "\\f", "\\n", "\\r", "\\t", "\\uD83D\\uDE42" })
+        {
+            string json = "\"" + escape + escape + "\"";
+            JsonUtil.IsJsonValid(json).Should().BeTrue();
+            JsonUtil.IsJsonValid(System.Text.Encoding.UTF8.GetBytes(json)).Should().BeTrue();
+        }
+
+        JsonUtil.IsJsonValid(new byte[] { 34, 0xC0, 0xAF, 34 }).Should().BeFalse();
+    }
+
+    [Test]
     public void Validation_preserves_json_whitespace_literals_and_root_rules()
     {
         foreach (string json in new[] { " \ttrue\r\n", "false", "\nnull ", " -1.25e+4 ", "\"\"", "[{}]", "{\"n\":42}" })
