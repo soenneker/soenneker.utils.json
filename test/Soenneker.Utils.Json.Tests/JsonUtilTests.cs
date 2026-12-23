@@ -1,3 +1,6 @@
+using Soenneker.Utils.MemoryStream;
+using Microsoft.Extensions.Logging.Abstractions;
+using Soenneker.Utils.File.Abstract;
 using AwesomeAssertions;
 using System;
 using System.Collections.Generic;
@@ -11,6 +14,8 @@ namespace Soenneker.Utils.Json.Tests;
 
 public class JsonUtilTests
 {
+    private static readonly IFileUtil _files = new Soenneker.Utils.File.FileUtil(NullLogger<Soenneker.Utils.File.FileUtil>.Instance, new MemoryStreamUtil());
+
     [Test]
     public void Scalar_validation_checks_leading_zeroes_escapes_and_encoding()
     {
@@ -67,17 +72,17 @@ public class JsonUtilTests
     public async Task SerializeToFile_ShouldReplaceMappedDestination(CancellationToken cancellationToken)
     {
         string directory = Path.Combine(Path.GetTempPath(), $"mapped-json-test-{Guid.NewGuid()}");
-        Directory.CreateDirectory(directory);
+        await _files.CreateDirectory(directory, cancellationToken: cancellationToken);
         string path = Path.Combine(directory, "output.json");
         try
         {
-            await System.IO.File.WriteAllTextAsync(path, "{}", cancellationToken);
+            await _files.Write(path, "{}", cancellationToken: cancellationToken);
             using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
             using (var mapping = MemoryMappedFile.CreateFromFile(stream, null, 0, MemoryMappedFileAccess.Read, HandleInheritability.None, leaveOpen: true))
             using (MemoryMappedViewAccessor view = mapping.CreateViewAccessor(0, 0, MemoryMappedFileAccess.Read))
             {
                 await JsonUtil.SerializeToFile(new Dictionary<string, int> { ["value"] = 42 }, path, cancellationToken: cancellationToken);
-                using JsonDocument document = JsonDocument.Parse(await System.IO.File.ReadAllTextAsync(path, cancellationToken));
+                using JsonDocument document = JsonDocument.Parse(await _files.Read(path, cancellationToken: cancellationToken));
                 document.RootElement.GetProperty("value").GetInt32().Should().Be(42);
                 view.ReadByte(1).Should().Be((byte)'}');
                 Directory.GetFiles(directory).Should().ContainSingle();
